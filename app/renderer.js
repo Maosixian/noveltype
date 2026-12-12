@@ -9,6 +9,9 @@ import { createChapterFeedback } from './chapter-feedback.mjs';
 import { createInlineTyping } from './inline-typing.mjs';
 const $=id=>document.getElementById(id);
 const api=window.novel;
+// Chromium cannot restore a pixel offset across a rebuilt, windowed book.
+// The saved paragraph and character are the single source of truth here.
+history.scrollRestoration='manual';
 let gamesUI,activeView='reading',viewBusy=false;
 let readingChangedInGame=false;
 const presets={glm:{label:'智谱 GLM',baseUrl:'https://open.bigmodel.cn/api/paas/v4',model:'glm-4.7-flash'},deepseek:{label:'DeepSeek',baseUrl:'https://api.deepseek.com',model:'deepseek-flash'},openai:{label:'OpenAI',baseUrl:'https://api.openai.com/v1',model:'gpt-4o-mini'},custom:{label:'自定义服务',baseUrl:'',model:''}};
@@ -302,7 +305,16 @@ function renderPassage(){
   resetChapterFeedback();$('stream-toolbar').append(chapterNodes.panel);
   stopContinuous();typingFeedback.reset();explicitPause=false;const book=currentBook();$('reading-view').hidden=!book;$('empty-state').hidden=Boolean(book);movingInput=true;$('typing-panel').append($('typing-input'));$('input-parking').append($('typing-panel'));rows.clear();activeRow=null;inlineTyping.attach(null,null);$('story-stream').replaceChildren();movingInput=false;liveTotals={characters:0,seconds:0,attempts:0,errors:0};
   if(!book){session=null;renderControls();return;}
-  range=initialRange(book.segments.length,book.position);for(let i=range.start;i<range.end;i++)$('story-stream').append(createParagraph(i));session=new TypingSession(currentSegment().translation||'',book.draft||'');renderSentinels();mountActive({scroll:book.position>0});
+  range=initialRange(book.segments.length,book.position);
+  for(let i=range.start;i<range.end;i++){
+    const row=createParagraph(i);
+    // Lay out the four preceding rows before locating a restored caret. Their
+    // estimated heights can differ substantially from narrow wrapped text.
+    if(i<book.position)row.style.contentVisibility='visible';
+    $('story-stream').append(row);
+  }
+  session=new TypingSession(currentSegment().translation||'',book.draft||'');
+  renderSentinels();mountActive({scroll:book.position>0});
 }
 function advanceCompleted(){
   const book=currentBook();if(!book||!session?.complete)return false;const next=nextPosition(book.position,book.segments.length,true);if(next===book.position){stopContinuous();renderControls();return false;}
