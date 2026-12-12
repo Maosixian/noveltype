@@ -1,20 +1,39 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
+const {randomUUID}=require('node:crypto');
 const {CloudClient}=require('./cloud-client.cjs');
 const {Library}=require('./library.cjs');
 const {GameStore}=require('./game-store.cjs');
 const {AlignmentCache}=require('./alignment.cjs');
 const {getDemoAlignment}=require('./demo-alignment.cjs');
-const {libraryEntities,hydrateLibrary,applyChanges,progress,chunk}=require('./cloud-library.cjs');
+const {libraryEntities,hydrateLibrary,applyChanges,progress,chunk,planContinuity,applyContinuityPlan}=require('./cloud-library.cjs');
 function save(file,value){const tmp=file+'.tmp';let fd;try{fs.mkdirSync(path.dirname(file),{recursive:true});fd=fs.openSync(tmp,'w',0o600);fs.writeFileSync(fd,JSON.stringify(value));fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(tmp,file);}finally{if(fd!==undefined)fs.closeSync(fd);if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
 class CloudWorkspace{
  constructor({directory,cipher,fetchImpl,onSwitch,allowHttpForTests=false}){
   this.root=directory;this.client=new CloudClient({directory:path.join(directory,'cloud-account'),cipher,fetchImpl,allowHttpForTests});this.onSwitch=onSwitch||(()=>{});this.error='';this.syncing=null;
  }
  connected(){return !!this.client.session;}
+ get authRequired(){return this.connected()&&!!this.client.authRequired;}
  directory(){return this.connected()?this.client.accountDirectory():this.root;}
- status(){const p=this.client.public();return {...p,error:this.error,conflictItems:p.connected?this.client.conflicts().map(({mutationId,kind,key})=>({mutationId,kind,key})):[]};}
+ status(){
+  const p=this.client.public();
+  const conflictItems=p.connected?this.client.conflicts().map(({mutationId,kind,key,current})=>{
+   const item={mutationId,kind,key};
+   if(kind==='progress'){
+    const local=this.library.state.books.find(book=>book.id===key);
+    let remote=current?.value;
+    try{remote=this.client.getEntity(kind,key)?.value??remote;}catch{/* Keep the conflict visible even if the staging cache is damaged. */}
+    for(const [name,record] of [['local',local],['remote',remote]]){
+     item[name+'Position']=Number.isInteger(record?.position)?record.position:null;
+     item[name+'DraftLength']=typeof record?.draft==='string'?Array.from(record.draft).length:null;
+    }
+   }
+   return item;
+  }):[];
+  return {...p,authRequired:this.authRequired,error:this.authRequired?'登录已失效，请重新登录。本机记录已保留。':this.error,conflictItems};
+ }
  open(){
+  this.continuityOffer=null;
   const dir=this.directory();this.library=new Library(dir);this.games=new GameStore(dir);const disk=new AlignmentCache(dir);
   this.cache={get:(s,t)=>disk.get(s,t)||getDemoAlignment(s,t),set:(...args)=>disk.set(...args)};
   this.settingsFile=path.join(dir,'server-settings.json');const settingsSaved=fs.existsSync(this.settingsFile);
@@ -38,7 +57,7 @@ class CloudWorkspace{
  applied(){return this.appliedRevisions;}
  saveApplied(revisions){save(this.appliedFile(),revisions);this.appliedRevisions=revisions;}
  enqueue(kind,key,value){return this.client.enqueue(kind,key,value,{baseRevision:this.applied()[`${kind}/${key}`]||0});}
- mark(kind,key){if(!this.connected())return;const file=this.dirtyFile(),rows=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];if(!rows.some(e=>e.kind===kind&&e.key===key)){rows.push({kind,key,baseRevision:this.applied()[`${kind}/${key}`]||0});save(file,rows);}}
+ mark(kind,key){if(!this.connected())return;this.continuityOffer=null;const file=this.dirtyFile(),rows=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];if(!rows.some(e=>e.kind===kind&&e.key===key)){rows.push({kind,key,baseRevision:this.applied()[`${kind}/${key}`]||0});save(file,rows);}}
  value(kind,key){
   if(kind==='selection')return {bookId:this.library.state.activeBookId};
   if(kind==='games')return this.games.get(key);
@@ -53,10 +72,16 @@ class CloudWorkspace{
  publishBook(bookId){const book=this.library._book(bookId);for(const e of libraryEntities({books:[book],activeBookId:bookId},this.games))this.enqueue(e.kind,e.key,e.value);this.publishAlignments(book);}
  async sync({apply=false}={}){
   if(!this.connected())return this.status();if(this.syncing)return this.syncing;
+  this.continuityOffer=null;
   this.syncing=(async()=>{
    this.recoverDirty();let response,turns=0;
    do{response=await this.client.sync(async incoming=>{if(incoming.accepted.length){const applied={...this.applied()};for(const e of incoming.accepted)applied[`${e.kind}/${e.key}`]=Math.max(applied[`${e.kind}/${e.key}`]||0,e.revision);this.saveApplied(applied);}});if(++turns>3000)throw new Error('本轮同步内容较多，请再次同步。');}while(response.hasMore||this.client.outbox().some(op=>!op.dependsOn));
-   if(apply&&this.client.conflicts().length===0){
+   if(apply&&this.client.conflicts().length){
+    // One unresolved book must not hide another book's explicit choice.
+    // This is a paused manual operation, so no renderer offer is needed.
+    const plan=planContinuity(this.library,this.client,this.applied());
+    if(plan.entities.length)this.commitContinuity(plan);
+   }else if(apply){
     const entities=this.client.entities(),books=entities.filter(e=>e.kind==='book');
     const newBook=books.some(e=>!this.library.state.books.some(b=>b.id===e.key));
     const appliedFile=this.appliedFile();
@@ -69,9 +94,57 @@ class CloudWorkspace{
    this.savePublic(await this.client.settings());this.error='';return this.status();
   })().catch(error=>{this.error=error.message;throw error;}).finally(()=>{this.syncing=null;});return this.syncing;
  }
+ // Polling never moves a live editor. Only the renderer can confirm it is
+ // idle, using an opaque one-use offer bound to this account and bookmark.
+ async pollContinuity(){
+  this.continuityOffer=null;
+  const epoch=this.client.epoch;
+  const empty=()=>({account:this.status(),ready:false,token:null,needsRefresh:false});
+  if(!this.connected()||this.authRequired)return empty();
+  await this.sync();
+  if(!this.connected()||this.client.epoch!==epoch||this.syncing)return empty();
+  let plan;
+  try{plan=planContinuity(this.library,this.client,this.applied());}
+  catch(error){this.error='无法核对云端进度，已保留本机内容。';throw error;}
+  const token=plan.entities.length?randomUUID():null;
+  if(token){
+   const {activeBookId}=this.library.state;
+   const {position,draft}=this.library._book(activeBookId);
+   this.continuityOffer={token,epoch,plan,bookId:activeBookId,position,draft};
+  }
+  return {...empty(),ready:!!token,token,needsRefresh:plan.needsRefresh,settings:this.publicSettings()};
+ }
+ publicSettings(){
+  const {provider,baseUrl,model,hasKey}=this.settings;
+  return {provider,baseUrl,model,hasKey:!!hasKey};
+ }
+ commitContinuity(plan){
+  const delta=applyContinuityPlan(this.library,this.games,this.cache,plan);
+  const applied={...this.applied()};
+  for(const e of plan.entities)applied[e.kind+'/'+e.key]=e.revision;
+  this.saveApplied(applied);
+  return delta;
+ }
+ applyContinuity(input){
+  const offer=this.continuityOffer;
+  const active=this.library._book(this.library.state.activeBookId);
+  const skipped=()=>({account:this.status(),applied:false,activeBookId:active.id,progress:[],games:[],translations:[],alignments:[],needsRefresh:false});
+  if(!offer||input?.token!==offer.token)return skipped();
+  this.continuityOffer=null;
+  if(!this.connected()||this.authRequired||offer.epoch!==this.client.epoch||this.syncing||this.client.inFlight||fs.existsSync(this.dirtyFile())
+   ||active.id!==offer.bookId||active.position!==offer.position||active.draft!==offer.draft
+   ||input.bookId!==offer.bookId||input.position!==offer.position||input.draft!==offer.draft)return skipped();
+  const {plan}=offer;
+  const pending=new Set([...this.client.outbox(),...this.client.conflicts()].map(op=>op.kind+'/'+op.key));
+  if(plan.entities.some(e=>pending.has(e.kind+'/'+e.key)))return skipped();
+  try{
+   const delta=this.commitContinuity(plan);
+   return {...delta,account:this.status(),applied:true,settings:this.publicSettings(),needsRefresh:plan.needsRefresh};
+  }catch(error){this.error='接续进度未能完全保存，请重新同步。';throw error;}
+ }
  async login(input){
   const migrateLocal=!this.connected(),old=this.library,oldGames=this.games,oldCache=this.cache;
-  const checkpoint=this.client.sessionCheckpoint();
+  const checkpoint=this.client.sessionCheckpoint(),authRequired=this.authRequired;
   try{
    await this.client.login(input);this.open();await this.sync();
    if(!this.client.entities().some(e=>e.kind==='book')){
@@ -80,7 +153,7 @@ class CloudWorkspace{
    }
    await this.sync({apply:true});return this.status();
   }catch(error){
-   this.client.restoreSession(checkpoint);this.open();this.error=error.message;throw error;
+   this.client.restoreSession(checkpoint);this.client.authRequired=authRequired;this.open();this.error=error.message;throw error;
   }
  }
  async logout(){if(this.syncing)await this.syncing;await this.client.logout();this.open();this.error='';return this.status();}

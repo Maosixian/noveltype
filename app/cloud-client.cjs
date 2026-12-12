@@ -46,7 +46,7 @@ class CloudClient {
   constructor({directory, cipher, fetchImpl = globalThis.fetch, allowHttpForTests = false}) {
     this.directory = directory; this.cipher = cipher; this.fetchImpl = fetchImpl;
     this.allowHttpForTests = allowHttpForTests; this.sessionFile = path.join(directory, 'cloud-session.json');
-    this.session = read(this.sessionFile); this.inFlight = null; this.epoch = 0;
+    this.session = read(this.sessionFile); this.inFlight = null; this.epoch = 0; this.authRequired = false;
     if (this.session) {
       this.session.serverUrl = endpoint(this.session.serverUrl, allowHttpForTests);
       this.session.user = userInfo(this.session.user);
@@ -91,7 +91,7 @@ class CloudClient {
     if(this.inFlight)throw new Error('请等同步结束后恢复账号。');
     if(checkpoint){endpoint(checkpoint.serverUrl,this.allowHttpForTests);userInfo(checkpoint.user);atomic(this.sessionFile,checkpoint);}
     else remove(this.sessionFile);
-    this.epoch++;this.session=clone(checkpoint);
+    this.epoch++;this.session=clone(checkpoint);this.authRequired=false;
     if(this.session)this._loadAccount();else{this.metadata=null;this.accountDir=null;this.syncDir=null;this.recordIndexes=new Map();}
   }
   public() {
@@ -100,6 +100,8 @@ class CloudClient {
   }
   async _request(route, {method='GET', body, connection, timeoutMs=30000} = {}) {
     if (!connection) this._assertAccount();
+    if (!connection && this.authRequired) throw new Error('登录已失效，请重新登录。本机记录已保留。');
+    const epoch = this.epoch;
     const serverUrl = connection?.serverUrl || this.session.serverUrl;
     const token = connection ? connection.token : this._token();
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -107,6 +109,7 @@ class CloudClient {
       const serialized = body === undefined ? undefined : JSON.stringify(body);
       if (serialized && Buffer.byteLength(serialized) > MAX_BYTES) throw new Error('请求过大，请分批同步。');
       const response = await this.fetchImpl(serverUrl + route, {method, body:serialized, redirect:'error', credentials:'omit', signal:controller.signal, headers:{Accept:'application/json', ...(serialized ? {'Content-Type':'application/json'} : {}), ...(token ? {Authorization:`Bearer ${token}`} : {})}});
+      if (!connection && epoch === this.epoch && response.status === 401) this.authRequired = true;
       if (response.redirected || (response.status >= 300 && response.status < 400)) throw new Error('服务器发生重定向，请使用直接的 HTTPS 地址。');
       let text = '';
       if (response.body?.getReader) {
@@ -138,7 +141,7 @@ class CloudClient {
     const user=userInfo(data.user);
     if(typeof data.token!=='string'||!data.token||data.token.length>4096||/[\r\n]/.test(data.token))throw new Error('服务器登录响应无效。');
     const session={version:1,serverUrl:normalized,user,encryptedToken:this.cipher.encryptString(data.token).toString('base64')};
-    atomic(this.sessionFile,session); this.epoch++; this.session=session; this._loadAccount(); return this.public();
+    atomic(this.sessionFile,session); this.epoch++; this.session=session; this.authRequired=false; this._loadAccount(); return this.public();
   }
   async logout() {
     if(this.inFlight)throw new Error('正在同步，请完成后再退出账号。');
@@ -146,7 +149,7 @@ class CloudClient {
     let token;try{token=this._token();}catch{}
     const connection={serverUrl:this.session.serverUrl,token};
     // Remove local access first, even if session revocation cannot reach the server.
-    remove(this.sessionFile); this.epoch++; this.session=null; this.metadata=null; this.accountDir=null; this.syncDir=null;
+    remove(this.sessionFile); this.epoch++; this.session=null; this.authRequired=false; this.metadata=null; this.accountDir=null; this.syncDir=null;
     if(token)try{await this._request('/v1/auth/logout',{method:'POST',body:{},connection,timeoutMs:5000});}catch{}
     return this.public();
   }

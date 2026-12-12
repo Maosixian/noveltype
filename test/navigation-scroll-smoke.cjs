@@ -46,7 +46,15 @@ async function readingProgress(){return page.evaluate(async()=>{const state=awai
  page=await app.firstWindow();page.on('pageerror',error=>report.errors.push(error.message));await page.locator('.story-passage.is-active').waitFor();
  for(const [width,height]of [[960,760],[880,680]]){
   await app.evaluate(({BrowserWindow},{width,height})=>BrowserWindow.getAllWindows()[0].setSize(width,height),{width,height});
-  await page.reload();await page.locator('.story-passage.is-active').waitFor();await page.waitForFunction(()=>window.scrollY>500);await page.waitForTimeout(150);
+  await page.reload();await page.locator('.story-passage.is-active').waitFor();
+  // Allow the resize and first font/layout pass to finish on slower runners.
+  // Require a centered line, then repeat the original hit tests after settling.
+  await page.waitForFunction(()=>{
+    const caret=document.querySelector('#translation-text .caret')?.getBoundingClientRect();
+    const bar=document.querySelector('.stream-toolbar').getBoundingClientRect();
+    return window.scrollY>500&&caret&&Math.abs((caret.top+caret.bottom-bar.bottom-innerHeight)/2)<=24;
+  },null,{timeout:3500});
+  await page.waitForTimeout(150);
   await check(`${width}px: restored mid-book navigation stays visible and clear of the reading toolbar`,async()=>{
    assert.equal(await page.locator('.story-passage.is-active').getAttribute('data-index'),'60');
    await page.screenshot({path:path.join(evidence,`navigation-scroll-${width}.png`)});

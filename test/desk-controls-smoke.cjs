@@ -1,0 +1,62 @@
+'use strict';
+const { _electron }=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {Library,demoData}=require('../app/library.cjs');
+const root=path.resolve(__dirname,'..'),data=fs.mkdtempSync(path.join(os.tmpdir(),'noveltype-desk-v2-'));
+const fixture=demoData(),book=structuredClone(fixture.books[0]);
+Object.assign(book,{title:'雾海来信 · 上册',id:'coastal',demo:false,segments:[
+  {source:'第一章 海风\n清晨。',translation:'Letter.'},{source:'雾散了。',translation:'Haze.'},
+  {source:'第二章 远方\n沿着岸边。',translation:'Follow.'}
+]});
+fixture.books.push(book);
+new Library(data).importData(fixture);
+const env={...process.env,NOVELTYPE_TEST_DATA:data};delete env.ELECTRON_RUN_AS_NODE;
+const executablePath=env.NOVELTYPE_PACKAGED_EXE;
+let app;
+(async()=>{try{
+ app=await _electron.launch({env,...(executablePath?{executablePath,args:['--user-data-dir='+data]}:{args:[root]})});
+ assert.equal(path.resolve(await app.evaluate(({app})=>app.getPath('userData'))),path.resolve(data));
+ await app.evaluate(({net})=>{globalThis.deskCalls=0;net.fetch=async()=>{deskCalls++;throw Error('offline');};});
+ const page=await app.firstWindow(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.locator('#book-title').waitFor();
+ assert.equal(await page.locator('#shelf-search').count(),1,'Search must filter books without changing the bookmark');
+ await page.keyboard.press('Control+k');
+ await page.keyboard.type('no matches');
+ assert.equal(await page.locator('.book-button:visible').count(),0);
+ await page.locator('#shelf-search').fill('雾海');
+ assert.equal(await page.locator('.book-button:visible').count(),1);
+ assert.equal((await page.evaluate(()=>window.novel.getState())).activeBookId,fixture.activeBookId);
+ await page.locator('.book-button:visible').click();
+ await page.waitForFunction(()=>document.querySelector('#book-title').textContent.includes('雾海'));
+ await page.keyboard.press('Control+j');
+ await page.locator('#jump-dialog').waitFor();
+ assert.equal(await page.locator('.jump-chapter').count(),2);
+ await page.locator('.jump-chapter').last().click();
+ await page.waitForFunction(()=>document.querySelector('.story-passage.is-active')?.dataset.index==='2');
+ await page.locator('#open-appearance').click();
+ await page.locator('#guard-repeat').check();
+ await page.keyboard.press('Escape');
+ await page.reload();await page.locator('#typing-input').waitFor();
+ const input=page.locator('#typing-input');
+ await input.focus();
+ await page.keyboard.type('Fo');
+ await page.keyboard.down('l');await page.keyboard.down('l');await page.keyboard.up('l');
+ assert.equal(await input.inputValue(),'Fol');
+ await page.keyboard.type('l');assert.equal(await input.inputValue(),'Foll');
+ await page.keyboard.down('Backspace');await page.keyboard.down('Backspace');await page.keyboard.up('Backspace');
+ assert.equal(await input.inputValue(),'Fo');
+ await page.keyboard.press('Control+j');await page.locator('#jump-paragraph').fill('1');
+ await page.locator('#jump-go').click();
+ await page.waitForFunction(()=>document.querySelector('.story-passage.is-active')?.dataset.index==='0');
+ await page.locator('#open-appearance').click();await page.locator('#guard-repeat').uncheck();
+ await page.keyboard.press('Escape');await page.reload();await page.locator('#typing-input').waitFor();
+ await input.focus();await page.keyboard.down('e');await page.keyboard.down('e');await page.keyboard.up('e');
+ assert.equal(await input.inputValue(),'ee');
+ assert.equal(await app.evaluate(()=>deskCalls),0);assert.deepEqual(errors,[]);
+ console.log('PASS shelf search, chapter and paragraph navigation, optional repeat guard, persisted preferences, zero provider calls');
+}finally{
+ if(app)await app.close();
+ assert.equal(path.dirname(data),path.resolve(os.tmpdir()));assert.ok(path.basename(data).startsWith('noveltype-desk-v2-'));
+ fs.rmSync(data,{recursive:true,force:true,maxRetries:4});
+}})().catch(e=>{console.error(e);process.exitCode=1;});

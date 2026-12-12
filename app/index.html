@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="games.css">
   <link rel="stylesheet" href="typing-feedback.css">
   <link rel="stylesheet" href="chapter-feedback.css">
+  <link rel="stylesheet" href="desk.css">
   <script type="module" src="presentation.mjs"></script>
   <script type="module" src="renderer.js"></script>
 </head>
@@ -18,15 +19,17 @@
   <header class="appbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v15"/></svg></span><strong>NovelType</strong><span class="brand-cn">逐页</span></div>
     <nav class="app-navigation" aria-label="主要功能">
-      <button id="nav-games" class="nav-item">探索游戏</button>
-      <button id="nav-map" class="nav-item">远征地图</button>
-      <button id="nav-reading" class="nav-item" aria-current="page">阅读练习</button>
+      <button id="nav-games" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h8c4 0 4.5 5 5.5 10 .6 4-2.5 4-5.5 0H8c-3 4-6 4-5.5 0C3.5 11 4 6 8 6ZM6 11h4m-2-2v4m7-1h.2M18 10h.2"/></svg>探索游戏</button>
+      <button id="nav-map" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>远征地图</button>
+      <button id="nav-reading" class="nav-item" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2ZM6 10h.3m3.6 0h.3m3.6 0h.3m3.6 0h.3M8 14h8"/></svg>阅读练习</button>
     </nav>
-    <button id="open-appearance" class="appbar-action" aria-label="外观与动效" title="外观与动效"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h12m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>动效</span></button>
+    <div class="appbar-tools"><button id="open-appearance" class="appbar-action" aria-label="外观与动效" title="外观与动效"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h12m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>动效</span></button></div>
   </header>
   <div class="app-shell">
     <aside class="sidebar" aria-label="书库">
       <div class="shelf-heading"><span class="eyebrow">我的书架</span><span id="book-count" class="count">0</span></div>
+      <div class="shelf-find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></svg><input type="search" id="shelf-search" aria-label="搜索书架" placeholder="搜索书架" spellcheck="false" aria-keyshortcuts="Control+k"><kbd>Ctrl K</kbd></div>
+      <p id="shelf-none" hidden>没找到这本书</p>
       <nav id="book-list" class="book-list" aria-label="已导入的小说"></nav>
       <div class="import-actions"><button id="import-file" class="button primary">＋ 导入 TXT 小说</button><button id="open-paste" class="button quiet">或粘贴一段文字</button></div>
       <div class="shelf-bottom">
@@ -44,19 +47,20 @@
       <div id="reading-area">
       <section id="empty-state" class="empty-state" hidden><span class="empty-ornament" aria-hidden="true">Aa</span><p class="eyebrow">YOUR NEXT CHAPTER</p><h1>从一个故事开始。</h1><p>导入中文小说，逐段翻译，<br>把喜欢的故事，敲成自己的英语。</p><button id="empty-import" class="button primary">导入第一本 TXT 小说</button></section>
       <div id="reading-view" hidden>
-        <section class="book-heading" aria-labelledby="book-title"><div><div class="heading-kicker"><span class="eyebrow">正在阅读</span><span id="demo-label" class="tag" hidden>原创双语示例</span></div><h1 id="book-title">逐页</h1><p id="book-meta" class="book-meta"></p></div><div class="book-progress"><span id="book-progress-label">已完成 0%</span><progress id="book-progress" max="100" value="0" aria-label="全书练习进度"></progress><small id="completed-count"></small></div></section>
 
         <section class="continuous-reading" aria-label="连续阅读与打字练习">
           <div class="stream-toolbar" id="stream-toolbar">
-            <div class="stream-title"><h2>跟着故事，慢慢练习。</h2><span id="stream-position"></span><span id="current-chapter" class="current-chapter" hidden></span></div>
+            <div class="stream-title"><button id="open-jump" class="chapter-trigger" title="目录与跳段 (Ctrl+J)" aria-keyshortcuts="Control+j"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13"/></svg>目录</button><span id="stream-position"></span><span id="current-chapter" class="current-chapter" hidden></span></div>
             <div class="stream-actions"><button id="return-to-input" class="button text-button">回到输入处 ↓</button><button id="pause" class="button secondary" aria-pressed="false">Ⅱ 暂停</button><button id="translate" class="button primary">开始连续练习</button></div>
-            <div class="stream-metrics" aria-label="本次练习统计"><span><b id="wpm">0</b> WPM</span><span><b id="accuracy">100</b>% 准确率</span><span id="elapsed">00:00</span><span id="session-note">打完自动接续；可随时上下滚动。</span></div>
+            <div class="stream-metrics" aria-label="本次练习统计"><span><b id="wpm">0</b> WPM</span><span><b id="accuracy">100</b>% 准确率</span><span id="elapsed">00:00</span><span id="typing-streak" aria-hidden="true"></span><span id="session-note">打完自动接续；可随时上下滚动。</span></div>
+            <progress id="line-progress" aria-label="本段输入进度" max="1" value="0"></progress>
             <section id="chapter-notice" class="chapter-notice" role="status" aria-live="polite" aria-atomic="true" hidden>
               <span class="chapter-notice-mark" id="chapter-notice-mark" aria-hidden="true">✓</span>
               <div><div class="chapter-notice-heading"><strong id="chapter-notice-title"></strong><span id="chapter-notice-chapter"></span></div><p id="chapter-notice-next" hidden></p></div>
               <button id="chapter-notice-dismiss" class="chapter-notice-dismiss" type="button" aria-label="关闭章节提示">×</button>
             </section>
           </div>
+          <section class="book-heading" aria-labelledby="book-title"><div><div class="heading-kicker"><span class="eyebrow">正在阅读</span><span id="demo-label" class="tag" hidden>原创双语示例</span></div><h1 id="book-title">逐页</h1><p id="book-meta" class="book-meta"></p></div><div class="book-progress"><span id="book-progress-label">已完成 0%</span><progress id="book-progress" max="100" value="0" aria-label="全书练习进度"></progress><small id="completed-count"></small></div></section>
           <p id="translation-disclosure" class="stream-disclosure">开始后按需准备中英对照，提前缓存后面 3 小段。可随时暂停；API 可能计费。</p>
           <div id="stream-top" class="stream-sentinel" aria-hidden="true"></div>
           <div id="story-stream" class="story-stream" aria-label="小说连续正文"></div>
@@ -75,11 +79,25 @@
     </main>
   </div>
 
+  <div id="continuity-toast" role="status" hidden></div>
+  <dialog id="jump-dialog" aria-labelledby="jump-title">
+    <form id="jump-form">
+      <div class="modal-heading"><h2 id="jump-title">目录与跳段</h2><button type="button" class="icon-button close-dialog" aria-label="关闭">×</button></div>
+      <p class="modal-intro" id="jump-book"></p>
+      <label for="jump-paragraph">跳到第几段</label>
+      <div class="jump-controls"><input type="number" id="jump-paragraph" min="1" required><button id="jump-go" class="button primary">前往</button></div>
+      <p class="field-help">跳段会更换练习位置，清空本段未完成的输入。已完成的记录会保留。</p>
+      <div id="chapter-list" aria-label="章节"></div>
+    </form>
+  </dialog>
   <dialog id="appearance-dialog" aria-labelledby="appearance-title">
     <div class="modal-heading"><div><h2 id="appearance-title">找到你的手感</h2><p class="modal-intro">即时响应，适合长时间练习。</p></div><button id="appearance-close" class="icon-button" aria-label="关闭">×</button></div>
     <label for="motion-preference">打字与游戏动效</label>
     <select id="motion-preference"><option value="full">标准 · 敲击、击破与通关反馈</option><option value="reduced">轻柔 · 保留状态，减少位移</option><option value="off">关闭 · 静态反馈</option></select>
     <p class="field-help">动效不会延迟输入。阅读时反馈更轻，游戏里会有命中、连击和过关反馈。</p>
+    <label class="checkbox-label"><input id="sound-preference" type="checkbox">击键与过关音效</label>
+    <label class="checkbox-label"><input id="guard-repeat" type="checkbox">防长按连击</label>
+    <p class="field-help">拦截按住英文字母时的自动重复。正常双击和长按退格仍然可用。</p>
     <p id="motion-system-note" class="privacy-note" hidden>系统已开启减少动态效果，这里会自动遵循。</p>
   </dialog>
 

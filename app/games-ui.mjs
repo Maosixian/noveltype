@@ -1,5 +1,6 @@
 import {buildWordPool, RaceSession, DefenseSession, LEVELS, isLevelUnlocked, levelStars, paragraphRaceTimeLimit} from './games.mjs';
 import {charactersMatch} from './typing.mjs';
+import {playImpact} from './typing-feedback.mjs';
 
 const terminal = state => ['won','lost','ended'].includes(state);
 const clock = () => performance.now();
@@ -35,7 +36,7 @@ export function createGamesUI({root, api, onRead, onViewChange, onProgress, onTr
   let runId=null, raf=null, active=false, generation=0, finished=false, lastSnapshot=null;
   let pending=null, pendingChapter=null, savePromise=null, saveError=null, origin='games', opponent='35';
   let selected=null, selectionRevision=0, selectionBusy=false, preparing=false, prepareError=null, starting=false, readingStatus=null;
-  let raceObserver=null, raceLayout=null, interactionEpoch=0;
+  let raceObserver=null, raceLayout=null, interactionEpoch=0, activeThrust=null;
   const $ = id => root.querySelector('#'+id);
   const nodes = new Map();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -48,17 +49,56 @@ export function createGamesUI({root, api, onRead, onViewChange, onProgress, onTr
     const animation=node.animate(keyframes,{duration:180,easing:'cubic-bezier(.16,1,.3,1)',...options});
     effects.add(animation);animation.finished.catch(()=>{}).finally(()=>effects.delete(animation));return animation;
   }
-  function clearEffects(){for(const effect of effects)effect.cancel();effects.clear();root.querySelectorAll('.game-impact').forEach(node=>node.remove());}
+  function clearEffects(){for(const effect of effects)effect.cancel();effects.clear();activeThrust=null;root.querySelectorAll('.game-impact, .game-victory-sparks').forEach(node=>node.remove());}
   function impact(node,good=true){
     if(!node||clock()-lastFeedbackAt<70)return;lastFeedbackAt=clock();
     animate(node,good?[{scale:'.94'},{scale:'1'}]:[{transform:'translateX(0)'},{transform:'translateX(-3px)'},{transform:'translateX(2px)'},{transform:'translateX(0)'}],{duration:good?130:160});
   }
-  function hitEffect(node){
+  function hitEffect(node,points){
     if(!node||motionLimited())return;
-    const burst=el('span','game-impact');burst.append(svg(['M20 2v6m0 24v6M2 20h6m24 0h6M7 7l4 4m18 18 4 4M7 33l4-4m18-18 4-4'],'0 0 40 40'));burst.setAttribute('aria-hidden','true');burst.style.left=node.style.left;burst.style.transform=node.style.transform;
+    const burst=el('span','game-impact');
+    const score=el('span','game-impact-score','+'+points);
+    const rays=svg(['M20 2v6m0 24v6M2 20h6m24 0h6M7 7l4 4m18 18 4 4M7 33l4-4m18-18 4-4'],'0 0 40 40');
+    burst.append(rays,score);burst.setAttribute('aria-hidden','true');burst.style.left=node.style.left;burst.style.transform=node.style.transform;
     $('game-enemies')?.append(burst);
-    const animation=animate(burst,[{opacity:1,scale:'.5'},{opacity:.9,scale:'1.4',offset:.35},{opacity:0,scale:'1.9'}],{duration:360});
+    animate(rays,[{opacity:1,transform:'scale(.42) rotate(-15deg)'},{opacity:1,offset:.19},{opacity:0,transform:'scale(2.2) rotate(10deg)'}],{duration:360,fill:'forwards'});
+    const animation=animate(score,[{opacity:.3,transform:'translateY(8px) scale(.72)'},{opacity:1,offset:.26,transform:'translateY(-2px) scale(1.2)'},{opacity:1,offset:.64},{opacity:0,transform:'translateY(-29px) scale(.94)'}],{duration:560});
     animation?.finished.catch(()=>{}).finally(()=>burst.remove());
+  }
+  function thrust(){
+    if(motionLimited())return;
+    const wake=$('game-you-thrust');
+    if(!wake)return;
+    activeThrust?.cancel();
+    activeThrust=animate(wake,[{transform:'scaleX(.3)',opacity:1},{transform:'scaleX(1.25)',opacity:1,offset:.25},{transform:'scaleX(.18)',opacity:0}],{duration:240});
+  }
+  function celebrate(result,stars){
+    playImpact('victory');
+    if(motionLimited())return;
+    const sparks=el('span','game-victory-sparks');
+    sparks.setAttribute('aria-hidden','true');
+    result.append(sparks);
+    // This layer is clipped to the result and always ignores pointer input.
+    for(let i=0;i<18;i++){
+      const shard=el('i');shard.style.left=(2+i*5.6)+'%';sparks.append(shard);
+      const dx=(i%2?1:-1)*(11+(i*11)%28), dy=32+(i*17)%60;
+      animate(shard,[
+        {opacity:0,transform:'translate3d(0,0,0) scale(.4)'},
+        {opacity:.95,offset:.16},
+        {opacity:.72,offset:.68},
+        {opacity:0,transform:`translate3d(${dx}px,${dy}px,0) rotate(${dx*8}deg) scale(.7)`},
+      ],{delay:(i*59)%210,duration:620+(i*13)%180,easing:'cubic-bezier(.04,.47,.48,.93)',fill:'both'});
+    }
+    animate(result,[{opacity:.58,transform:'translateY(11px) scale(.988)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:300});
+    const fade=animate(sparks,[{opacity:1},{opacity:0}],{duration:1000,easing:'ease-in'});
+    fade?.finished.catch(()=>{}).finally(()=>sparks.remove());
+    for(const [i,star] of stars.entries()){
+      animate(star,[
+        {transform:'scale(.3) rotate(-26deg)',opacity:.14},
+        {transform:'scale(1.42) rotate(7deg)',opacity:1,offset:.42},
+        {transform:'scale(1) rotate(0)',opacity:1},
+      ],{duration:430,delay:i*110,fill:'backwards'});
+    }
   }
   function invalidatePending(){interactionEpoch++;starting=false;selectionBusy=false;preparing=false;const control=$('game-start');if(control&&!engine)control.disabled=false;}
   function resetView(){onContextChange?.();invalidatePending();clearEffects();hud.clear();stageObserver?.disconnect();stageObserver=null;raceObserver?.disconnect();raceObserver=null;raceLayout=null;root.replaceChildren();}
@@ -242,6 +282,7 @@ export function createGamesUI({root, api, onRead, onViewChange, onProgress, onTr
     for(const [id,label]of [['you','你'],['opponent','电脑陪练']]){
       const row=el('div','game-track-row'),name=el('span','game-track-label',label);name.id='game-'+id+'-label';
       const track=el('div','game-track'),fill=el('div','game-track-fill'),car=el('span','game-racer');fill.id='game-'+id+'-fill';car.id='game-'+id+'-racer';car.setAttribute('aria-hidden','true');track.append(fill,car);const percent=el('span','game-track-percent','0%');percent.id='game-'+id+'-percent';row.append(name,track,percent);tracks.append(row);
+      if(id==='you'){const wake=el('span','game-thrust');wake.id='game-you-thrust';car.append(wake);}
     }
     root.append(tracks);const stats=el('div','game-metrics');stats.append(metric('WPM','game-wpm','0'),metric('准确率','game-accuracy','100%'),metric('剩余秒','game-time',String(roundTime())));root.append(stats);
     const card=el('section','game-race-reading'+(fullRace()?' is-full-paragraph':'')),source=el('p','game-source-context');source.id='game-race-source';const text=el('p','game-race-text');text.id='game-race-text';text.setAttribute('aria-label','竞速英文目标');card.append(source,text);
@@ -279,11 +320,18 @@ export function createGamesUI({root, api, onRead, onViewChange, onProgress, onTr
       if(event.isComposing)return;
       if(/insertFromPaste|insertFromDrop|insertReplacementText/.test(event.inputType||'')){input.value=lastSnapshot.value;return;}
       const previous=lastSnapshot;const snapshot=engine.input(input.value,clock());input.value=snapshot.value;
-      if(mode==='defense'&&snapshot.matchedId)hitEffect(nodes.get(snapshot.matchedId));
+      if(mode==='defense'&&snapshot.matchedId)hitEffect(nodes.get(snapshot.matchedId),snapshot.score-previous.score);
       update(snapshot);
-      if(mode==='defense'&&snapshot.matchedId){impact($('game-combo'));animate($('game-defense-base'),[{opacity:.5,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}]);text('game-feedback',`击破成功 · ${snapshot.combo} 连击`);}
-      else if(snapshot.errors>previous.errors)impact(input,false);
-      else if(mode==='race'&&snapshot.value.length>previous.value.length)impact($('game-you-racer'));
+      if(mode==='defense'&&snapshot.matchedId){
+        impact($('game-combo'));animate($('game-defense-base'),[{opacity:.54,transform:'scaleY(.83)'},{opacity:1,transform:'scaleY(1)'}]);
+        text('game-feedback',`击破成功 · ${snapshot.combo} 连击`);
+        if(snapshot.status==='running')playImpact('hit',snapshot.combo);
+      }else if(snapshot.errors>previous.errors){impact(input,false);playImpact('miss');}
+      else if(snapshot.value.length>previous.value.length){
+        if(mode==='race')thrust();
+        else impact(root.querySelector('.game-enemy.is-target .game-enemy-word'));
+        if(snapshot.status==='running')playImpact('key');
+      }
     });
   }
   async function start(){
@@ -380,7 +428,7 @@ export function createGamesUI({root, api, onRead, onViewChange, onProgress, onTr
     const starsNode=el('div','game-result-stars');starsNode.setAttribute('aria-label',`${pending.stars} 颗星`);
     for(let i=0;i<3;i++){const star=el('span','',i<pending.stars?'★':'☆');star.setAttribute('aria-hidden','true');starsNode.append(star);}
     result.dataset.outcome=snapshot.status;result.replaceChildren(starsNode,el('h2','',title),el('p','',detail));
-    if(snapshot.status==='won'){animate(result,[{opacity:.6,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}],{duration:260});Array.from(starsNode.children).slice(0,pending.stars).forEach((star,i)=>animate(star,[{transform:'scale(.6) rotate(-12deg)',opacity:.25},{transform:'scale(1) rotate(0)',opacity:1}],{duration:320,delay:i*85}));}
+    if(snapshot.status==='won')celebrate(result,Array.from(starsNode.children).slice(0,pending.stars));
     const summary=el('div','game-result-summary');summary.append(el('span','',`${Math.round(snapshot.seconds)} 秒`),el('span','',`${snapshot.accuracy}% 准确率`),el('span','',mode==='race'?`${Math.round(snapshot.wpm)} WPM`:`${snapshot.score} 分`));result.append(summary);
     const status=el('p','game-save-status');status.id='game-save-status';status.setAttribute('role','status');result.append(status);
     const actions=el('div','game-actions');actions.append(button('重试保存','game-retry-save',()=>{void persist(true).catch(()=>{});}));
