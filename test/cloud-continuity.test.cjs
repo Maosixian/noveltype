@@ -25,7 +25,11 @@ async function devices(t){
  const workspace=name=>{
   const w=new CloudWorkspace({directory:path.join(root,name),cipher,allowHttpForTests:true,fetchImpl:(url,options)=>{
    assert.ok(url.startsWith(serverUrl+'/v1/'));assert.ok(!url.endsWith('/prepare'));
-   if(offline)throw Error('offline');return fetch(url,options);
+   if(offline)throw Error('offline');
+   // The local server shares a thread with synchronous fixture writes. On a
+   // busy Windows runner a pooled socket can expire while that thread is busy.
+   // Use a fresh loopback connection per request. Never retry failed requests.
+   return fetch(url,{...options,headers:{...options.headers,connection:'close'}});
   }});w.open();return w;
  };
  const login=(w,user='a')=>w.login({serverUrl,username:'fixture-'+user,password:'fixture-password-'+user});
