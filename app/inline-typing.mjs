@@ -80,7 +80,15 @@ export function createInlineTyping({input,getCaret,getToolbar}) {
     // Native editing may first reveal the offscreen textarea after browsing.
     // Let the already-requested input frame finish centering; wheel/touch and
     // scrollbar intent cancel it immediately through the handlers above.
-    if(follow&&following)return;
+    if(follow&&following){
+      // A jump to the page boundary can land between input and its scheduled
+      // frame. If it moved the caret out of view it was not a native reveal.
+      if(window.scrollY<=1||window.scrollY+innerHeight>=document.documentElement.scrollHeight-1){
+        const box=getCaret()?.getBoundingClientRect();
+        if(box&&(box.bottom<0||box.top>innerHeight))stopFollowing();
+      }
+      return;
+    }
     stopFollowing();
   },{passive:true});
   return {attach,schedule,focus,navigate,preserveScroll};

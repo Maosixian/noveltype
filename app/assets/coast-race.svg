@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 225" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#345375"/><stop offset=".26" stop-color="#b6868c"/>
+      <stop offset=".47" stop-color="#ffac74"/><stop offset=".59" stop-color="#ffda8b"/>
+    </linearGradient>
+    <radialGradient id="dusk">
+      <stop stop-color="#fff9b1"/><stop offset=".34" stop-color="#ffb95f" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ff8357" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bay" x2="0" y2="1">
+      <stop stop-color="#ecb793"/><stop offset=".25" stop-color="#967f8a"/>
+      <stop offset="1" stop-color="#316480"/>
+    </linearGradient>
+    <linearGradient id="asphalt" x2=".18" y2="1">
+      <stop stop-color="#92666b"/><stop offset=".36" stop-color="#33435e"/>
+      <stop offset="1" stop-color="#102538"/>
+    </linearGradient>
+    <linearGradient id="paint" x2=".17" y2="1">
+      <stop stop-color="#fffbb7"/><stop offset=".12" stop-color="#ffdd80"/>
+      <stop offset=".45" stop-color="#ff893c"/><stop offset=".75" stop-color="#ce4130"/>
+      <stop offset="1" stop-color="#761f37"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".48" y2="1">
+      <stop stop-color="#8eb0bb"/><stop offset=".24" stop-color="#39617e"/>
+      <stop offset="1" stop-color="#0b1d33"/>
+    </linearGradient>
+    <linearGradient id="speed">
+      <stop stop-color="#ff4f2b" stop-opacity="0"/><stop offset=".8" stop-color="#ff623b"/>
+      <stop offset="1" stop-color="#ffeaa3"/>
+    </linearGradient>
+    <linearGradient id="lamp">
+      <stop stop-color="#fffcde"/><stop offset="1" stop-color="#affaff" stop-opacity="0"/>
+    </linearGradient>
+    <g id="wheel">
+      <circle r="20" fill="#091626" stroke="#15182b" stroke-width="2"/>
+      <circle r="15" fill="#23354c" stroke="#7f7f8a" stroke-width="2"/>
+      <circle r="13.5" stroke="#101624" stroke-width="2.4"/>
+      <path d="M-14 0h28M0-14v28M-10-10l20 20M-10 10l20-20" stroke="#607084" stroke-width="2"/>
+      <circle r="4" fill="#eca15c" stroke="#172337" stroke-width="2"/>
+      <path d="M-13 7a15 15 0 0 1 26-14" stroke="#ffc989" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="cypress" fill="#132c40">
+      <path d="M0 0v-9q-10 4 0-48Q10-7 2-9v9Z"/>
+      <path d="M0-57q8 34 4 43l-1-17Z" fill="#b77b70"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h720v158H0z"/>
+  <ellipse fill="url(#dusk)" cx="480" cy="78" rx="225" ry="144"/>
+  <circle cx="480" cy="78" r="39" fill="#fff5bc"/>
+  <path fill="#ffe5a3" opacity=".7" d="m307 55 105-6 37-7 19 3-46 4-17 5zm63-18 48-10 22 2zm127 24 64-9 68 1-87 5zm-86 19 46-5 43 1-60 4z"/>
+  <path fill="#54516b" opacity=".5" d="M434 107q38-17 56-14l23-11 20 3 50-21 21 2 31-19 85-7v74Z"/>
+  <path fill="url(#bay)" d="M0 105h720v65H0z"/>
+  <path fill="#ffdd94" d="M413 105h120l-101 4zm44 5h63l-42 2h-43zm-29 6 76-2-10 3 31 1-38 1zm38 5 41-1-65 5zm-26 9 77-4-29 4zm12 3 53-1-46 4z"/>
+  <path fill="#384866" d="M481 109q69-15 88-28l23-1 21-12 22-1 8-12 77-19v78Z"/>
+  <path fill="#29374e" d="M0 25h279l41 18 15 1 31 26 23 3 23 16 26 6 10 11 25 9-76 5L0 145z"/>
+  <path fill="#162e42" d="M0 35h270l56 40 29-3 34 15 7 18 40 10-35 11-93-12L0 150z"/>
+  <path fill="#1b2d42" d="m550 116 32-8 6-7 32-4 31-21 5 1 22-12 42-9v68z"/>
+  <path fill="#af7274" d="m597 100 23-3 22-15-16 16-12 2 9-7zm54-24 13-3-8 6-13 8z"/>
+  <use href="#cypress" x="632" y="92"/><use href="#cypress" x="644" y="87"/>
+  <use href="#cypress" transform="translate(622 95) scale(.6)"/>
+  <use href="#cypress" transform="translate(675 76) scale(1.6)"/>
+  <use href="#cypress" transform="translate(686 73) scale(.85)"/>
+  <g fill="#ffc58a">
+    <path d="M599 98v-4l5-2 4 2v4zm11-3v-3l4-3 4 2v3zm34-9v-5l6-3 4 2v4z"/>
+    <path d="M591 110h4v1h-4zm12-3h9v1h-9zm12 0h7v1h-7zm20 0h4v1h-4z"/>
+  </g>
+  <path d="M564 34q6 0 8 4 2-6 8-6m-35 14q4-1 6 2 1-4 5-4" stroke="#4b4159" stroke-width="1.5"/>
+  <path fill="url(#asphalt)" d="M0 119h312l408 14v92H0z"/>
+  <path fill="#15283d" d="M0 108 720 130v14L0 116z"/>
+  <path d="m0 115 720 24m-720-30 720 22" stroke="#f4b686" stroke-width="1.8"/>
+  <path d="M299 120v9m62-7v10m83-6v10m100-7v13m125-9v15" stroke="#162b40" stroke-width="5"/>
+  <path d="m303 128 417 25v2zm-90 34 248 24-120-8zm170 32 192 31h-34zM0 166l269 47L0 179z" fill="#ffda9d"/>
+  <path d="m279 153 307 33-279-26zm290 37 151 26v-11zM378 206l120 19h-62z" fill="#ed7856"/>
+  <path d="m310 177 116 14-121-11zm313 12 97 12v5zM483 204l113 18-31-7z" fill="#8baebd"/>
+  <g transform="translate(416 88) rotate(3 112 69)">
+    <ellipse cx="121" cy="89" rx="141" ry="11" fill="#07192c" opacity=".8"/>
+    <path fill="#0d192a" d="M3 48h62l142 8 35 14 3 15-8 2H44L12 76Z"/>
+    <path fill="url(#paint)" d="M4 51 11 40l33-6 38-21Q93 7 136 9q14 1 49 27l31 7q15 5 24 19l4 19-21 3c1-22-5-35-23-35q-23 0-23 35H70Q69 49 47 49T24 82L5 75 1 65Z"/>
+    <path fill="#ffdc7a" d="m9 42 32-7 43-21q10-7 53-4l-10 2-42 5-35 19 114 1 48 5 16 8-40-7-117-3Z"/>
+    <path fill="url(#glass)" d="m58 34 29-16q7-5 39-5 15 0 43 23Z"/>
+    <path fill="#122335" d="m94 14 6-1-6 23h-8zm35-2 5 1 27 23-6 1Z"/>
+    <path fill="#87b2bb" d="m107 16 18-1-25 11zm33 0 30 20h-7Z" opacity=".65"/>
+    <path fill="#b3382f" d="M67 44q33 5 108 0-27 19-30 30l-70 4-5-19z"/>
+    <path fill="#e86836" d="m79 44 80 2-8 17-69 7Z"/>
+    <path fill="#2d2735" d="M72 52 103 53 83 69l-7-4z"/>
+    <path d="m98 42 62 1-6 29-53 2" stroke="#6f3436" opacity=".75"/>
+    <path fill="#122032" d="m145 35 9-5 11 1-1 5-13 3zm-37 12h-11v2h11z"/>
+    <path fill="#ffbf70" d="m70 81 107-4v4zm128-36 19 4 12 9-13-5Z"/>
+    <path d="M4 45 25 44l-3 10-20-1z" fill="#701d33"/>
+    <path d="m-160 43 182 4-3 4-185-5zm9 17 163-6-18 4z" fill="url(#speed)"/>
+    <path fill="#172333" d="m214 52 21 3 6 10-16-2zm12 15 14 1 2 10-12 1z"/>
+    <path fill="#fffce0" d="m219 54 16 3 4 5-11-1z"/>
+    <path fill="url(#lamp)" d="m233 58 128 3 2 27-127-26Z" opacity=".78"/>
+    <path fill="#ffe797" d="m99 49 2-10 2 10 9 2-9 1-2 10-2-10-9-1Z" opacity=".8" transform="translate(-38 -15) scale(.9)"/>
+    <use href="#wheel" x="47" y="73"/><use href="#wheel" x="200" y="73"/>
+  </g>
+</svg>

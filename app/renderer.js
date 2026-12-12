@@ -128,7 +128,7 @@ function renderSourceGuide(){
 }
 function notice(message,error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error);$('notice').hidden=!message;}
 function formMessage(id,message,error=false){$(id).textContent=message;$(id).classList.toggle('error',error);}
-function normalizeState(next){state=next;const note=document.querySelector(".local-note");if(note){note.querySelector("strong").textContent=state.account?.connected?"故事，随账号同步":"故事，留在这台电脑";note.querySelector("p").textContent=state.account?.connected?"小说与进度在本机缓存，并同步到你的服务器。":"书库与进度保存在本机，开始练习后按需翻译相邻短段。";}if(!state.books.some(book=>book.id===state.activeBookId))state.activeBookId=state.books[0]?.id||null;}
+function normalizeState(next){state=next;const note=document.querySelector(".local-note");if(note){note.querySelector("strong").textContent=state.account?.connected?"故事，随账号同步":"故事，留在这台电脑";note.querySelector("p").textContent=state.account?.connected?"本机可离线练习，联网后自动同步。":"书库与进度保存在本机，开始练习后按需翻译相邻短段。";}if(!state.books.some(book=>book.id===state.activeBookId))state.activeBookId=state.books[0]?.id||null;}
 function stopContinuous(){continuousEnabled=false;translationEpoch++;session?.pause(now());}
 function saveError(error){saveFailure=true;stopContinuous();explicitPause=true;$('save-state').textContent='保存失败 · 待重试';notice('进度仍在等待保存：'+errorText(error)+' 点击继续可重试，请暂时不要关闭软件。',true);renderControls();}
 function progressSnapshot(){const book=currentBook();if(!book)return null;book.draft=session?.value??book.draft??'';return {bookId:book.id,position:book.position,draft:book.draft};}
@@ -161,14 +161,15 @@ function queueSave(snapshot,completion=null){
   $('save-state').textContent='正在保存…';
   if(!saveFailure)void drainSaves().catch(saveError);
 }
-function scheduleSave(){clearTimeout(saveTimer);setText($('save-state'),saveFailure?'保存失败 · 待重试':'等待保存…');saveTimer=setTimeout(()=>{saveTimer=null;queueSave(progressSnapshot());},400);}
+let unsavedSince=0;
+function scheduleSave(){if(!saveTimer)unsavedSince=now();clearTimeout(saveTimer);setText($('save-state'),saveFailure?'保存失败 · 待重试':'等待保存…');saveTimer=setTimeout(()=>{saveTimer=null;queueSave(progressSnapshot());},state.account?.connected?Math.min(400,Math.max(0,2000-(now()-unsavedSince))):400);}
 async function flushSave(){clearTimeout(saveTimer);saveTimer=null;if(activeView==='reading')queueSave(progressSnapshot());if(savePromise)await savePromise.catch(()=>{});if(savePending.length)await drainSaves();}
 function renderLibrary(){
   $('book-count').textContent=String(state.books.length).padStart(2,'0');const fragment=document.createDocumentFragment();
   for(const book of state.books){const button=document.createElement('button');button.className='book-button';button.type='button';button.setAttribute('aria-current',String(book.id===state.activeBookId));button.disabled=busy;button.title=book.title;const spine=document.createElement('span');spine.className='book-spine';spine.setAttribute('aria-hidden','true');const info=document.createElement('span');info.className='book-info';const title=document.createElement('strong');title.textContent=book.title;const meta=document.createElement('small');meta.textContent=`${book.demo?'示例 · ':''}${book.completed.length} / ${book.segments.length} 段已完成`;info.append(title,meta);button.append(spine,info);button.addEventListener('click',()=>selectBook(book.id));fragment.append(button);}
-  $('book-list').replaceChildren(fragment);$('provider-badge').textContent=state.settings.hasKey?providerName():'未配置';
+  $('book-list').replaceChildren(fragment);filterShelf();$('provider-badge').textContent=state.settings.hasKey?providerName():'未配置';
 }
-function renderOverview(){const book=currentBook();if(!book)return;const total=book.segments.length,completed=book.completed.length,percentage=Math.round(completed/total*100);$('book-title').textContent=book.title;$('demo-label').hidden=!book.demo;$('book-meta').textContent=`连续长卷 · ${total} 段 · ${book.demo?'原创双语示例':'本机书库，自动保存'}`;$('book-progress-label').textContent=`已完成 ${percentage}%`;$('book-progress').value=percentage;$('completed-count').textContent=`${completed} / ${total} 段`;$('stream-position').textContent=`正在输入 第 ${book.position+1} / ${total} 段`;$('footer-total').textContent=`已完成 ${book.stats.sessions} 次段落练习 · 累计输入 ${book.stats.characters} 字符`;const chapter=chaptersFor(book).chapterAt(book.position);$('current-chapter').hidden=!chapter;setText($('current-chapter'),chapter?.label||'');}
+function renderOverview(){const book=currentBook();if(!book)return;const total=book.segments.length,completed=book.completed.length,percentage=Math.round(completed/total*100);$('book-title').textContent=book.title;$('book-title').title=book.title;$('demo-label').hidden=!book.demo;$('book-meta').textContent=`连续长卷 · ${total} 段 · ${book.demo?'原创双语示例':'本机书库，自动保存'}`;$('book-progress-label').textContent=`已完成 ${percentage}%`;$('book-progress').value=percentage;$('completed-count').textContent=`${completed} / ${total} 段`;$('stream-position').textContent=`正在输入 第 ${book.position+1} / ${total} 段`;$('footer-total').textContent=`已完成 ${book.stats.sessions} 次段落练习 · 累计输入 ${book.stats.characters} 字符`;const chapter=chaptersFor(book).chapterAt(book.position);$('current-chapter').hidden=!chapter;setText($('current-chapter'),chapter?.label||'');}
 function renderControls(){
   const book=currentBook(),translated=Boolean(currentSegment()?.translation),finished=Boolean(session?.complete&&book?.position===book?.segments.length-1);
   $('translate').disabled=busy||(!book)||(!explicitPause&&continuousEnabled);
@@ -214,6 +215,7 @@ function renderTarget(){
   // A single key can dispatch input, keyup and select. Keep unchanged nodes and
   // skip repeated work without deferring the real input or caret update.
   if(cache&&cache.translation===translation&&cache.value===valueText&&cache.selection===selection&&cache.selectionEnd===selectionEnd&&cache.selectionDirection===selectionDirection&&cache.alignment===alignment&&cache.complete===session?.complete)return;
+  $('line-progress').value=translation?Math.min(1,valueText.length/translation.length):0;
   if(!cache||cache.translation!==translation){
     const characters=Array.from(translation),nodes=[],offsets=[],fragment=document.createDocumentFragment();let offset=0;
     for(const character of characters){const node=document.createElement('span');node.className='target-char';node.textContent=character;nodes.push(node);offsets.push(offset);offset+=character.length;fragment.append(node);}
@@ -264,7 +266,21 @@ function renderTarget(){
 function loadMore(direction){
   const book=currentBook();if(!book)return;const next=extendRange(range,direction,book.segments.length);if(next.start===range.start&&next.end===range.end)return;
   const anchor=direction<0?$('story-stream').firstElementChild:null;const top=anchor?.getBoundingClientRect().top;const fragment=document.createDocumentFragment();
-  if(direction<0){for(let i=next.start;i<range.start;i++)fragment.append(createParagraph(i));$('story-stream').prepend(fragment);}else{for(let i=range.end;i<next.end;i++)fragment.append(createParagraph(i));$('story-stream').append(fragment);}
+  if(direction<0){
+    // Measure the new batch once. Otherwise Chromium initially counts each
+    // offscreen row as 300px, then shifts the bookmark as real lines appear.
+    const added=[];
+    for(let i=next.start;i<range.start;i++){
+      const row=createParagraph(i);
+      row.style.contentVisibility='visible';added.push(row);fragment.append(row);
+    }
+    $('story-stream').prepend(fragment);
+    const heights=added.map(row=>getComputedStyle(row).height);
+    added.forEach((row,i)=>{
+      row.style.containIntrinsicBlockSize='auto '+heights[i];
+      row.style.contentVisibility='';
+    });
+  }else{for(let i=range.end;i<next.end;i++)fragment.append(createParagraph(i));$('story-stream').append(fragment);}
   range=next;
   if(anchor)inlineTyping.preserveScroll(anchor.getBoundingClientRect().top-top);
   renderSentinels();
@@ -330,21 +346,23 @@ async function startPractice(){
 async function runStateAction(action,successMessage=''){
   if(busy)return;if(activeView!=='reading'&&!(await switchView('reading')))return;resetChapterFeedback();stopContinuous();busy=true;renderControls();renderLibrary();try{await flushSave();const result=await action();if(result){normalizeState(result);renderLibrary();renderPassage();if(successMessage)notice(successMessage);}}catch(error){notice(errorText(error),true);}finally{busy=false;renderLibrary();renderControls();}
 }
-async function selectBook(id){if(activeView!=='reading'&&!(await switchView('reading')))return;if(id!==state.activeBookId)await runStateAction(()=>api.selectBook(id));}
-async function chooseParagraph(position){const book=currentBook();if(!book||busy)return;if(position===book.position){revealInput();return;}resetChapterFeedback();stopContinuous();busy=true;renderControls();try{await flushSave();const saved=await api.saveProgress({bookId:book.id,position,draft:''});if(saved.bookId!==book.id)throw new Error('进度保存响应不一致，请重试。');typingFeedback.reset();book.position=saved.position;book.draft=saved.draft;book.stats=saved.stats;book.completed=[...new Set([...book.completed,...saved.completed])].sort((a,b)=>a-b);explicitPause=false;session=new TypingSession(currentSegment().translation||'',book.draft);liveTotals={characters:0,seconds:0,attempts:0,errors:0};mountActive({focus:true,scroll:true});notice('');}catch(error){notice(errorText(error),true);}finally{busy=false;renderLibrary();renderControls();if(!explicitPause&&!$('typing-input').disabled)$('typing-input').focus({preventScroll:true});}}
+async function selectBook(id){$('shelf-search').value='';filterShelf();if(activeView!=='reading'&&!(await switchView('reading')))return;if(id!==state.activeBookId)await runStateAction(()=>api.selectBook(id));}
+async function chooseParagraph(position){const book=currentBook();if(!book||busy)return;if(position===book.position){revealInput();return;}resetChapterFeedback();stopContinuous();busy=true;renderControls();try{await flushSave();const saved=await api.saveProgress({bookId:book.id,position,draft:''});if(saved.bookId!==book.id)throw new Error('进度保存响应不一致，请重试。');typingFeedback.reset();book.position=saved.position;book.draft=saved.draft;book.stats=saved.stats;book.completed=[...new Set([...book.completed,...saved.completed])].sort((a,b)=>a-b);explicitPause=false;session=new TypingSession(currentSegment().translation||'',book.draft);liveTotals={characters:0,seconds:0,attempts:0,errors:0};if(rows.has(position))mountActive({focus:true,scroll:true});else{renderPassage();revealInput(false);}notice('');}catch(error){notice(errorText(error),true);}finally{busy=false;renderLibrary();renderControls();if(!explicitPause&&!$('typing-input').disabled)$('typing-input').focus({preventScroll:true});}}
 function pauseForDialog(){stopContinuous();gamesUI?.pause();explicitPause=true;renderControls();}
 window.addEventListener('noveltype:appearance-open',pauseForDialog);
 function lockImportDialog(id,locked){for(const control of $(id).querySelectorAll('button,input,textarea'))control.disabled=locked;$(id).dataset.saving=String(locked);}
 function openSettings(message=''){pauseForDialog();$('provider').value=state.settings.provider||'glm';$('base-url').value=state.settings.baseUrl||presets.glm.baseUrl;$('model').value=state.settings.model||presets.glm.model;$('api-key').value='';$('clear-key').checked=false;updateKeyHelp();formMessage('settings-message',message);$('settings-dialog').showModal();}
 function updateKeyHelp(){if(state.account?.connected){$("key-status").textContent=state.settings.hasKey?"（服务器已保存，留空保留）":"（服务器尚未设置）";$("api-key").placeholder="留空保留服务器上的 Key";$("key-help").textContent="API Key 加密保存在你的服务器，同一账号的其他电脑自动共用。更换接口需重新填写 Key。";return;}const changed=$('provider').value!==state.settings.provider;$('key-status').textContent=state.settings.hasKey&&!changed?'（已保存，留空保留）':'（尚未设置）';$('api-key').placeholder=state.settings.hasKey&&!changed?'留空保留已保存的 Key':'输入此服务商的 API Key';$('key-help').textContent=$('provider').value==='glm'?'使用智谱「标准 API Key」，Coding Plan 套餐 Key 不通用。API Key 仅在本机加密保存。':'密钥由 Windows 加密保存在本机，不包含在导出备份中。更换服务商时需重新输入。';}
 $('typing-input').addEventListener('input',event=>{
+  lastInteraction=now();
+  if(state.account?.connected)accountUI.pending();
   if(event.isComposing)return;
   if(!session||busy||explicitPause||session.complete)return;
   if(/insertFromPaste|insertFromDrop|insertReplacementText/.test(event.inputType||'')){$('typing-input').value=session.value;return;}
   const before=session.value,errorsBefore=session.errors;
   session.resume(now());session.input($('typing-input').value,now());currentBook().draft=session.value;renderTarget();renderMetrics();
   inlineTyping.schedule(true);
-  typingFeedback.input({before,value:session.value,target:session.target,complete:session.complete,error:session.errors>errorsBefore,nodes:rows.get(currentBook().position)?.targetCache?.nodes});
+  typingFeedback.input({before,correct:session.correctCount(),value:session.value,target:session.target,complete:session.complete,error:session.errors>errorsBefore,nodes:rows.get(currentBook().position)?.targetCache?.nodes});
   if(session.complete){if(advanceCompleted())return;const book=currentBook(),completion=session.claimCompletion(now());queueSave({...progressSnapshot(),...(!book.completed.includes(book.position)?{completed:book.position,...(completion?{session:completion}:{})}:{})},completion);if(!book.completed.includes(book.position))book.completed.push(book.position);renderLibrary();renderOverview();renderControls();}else scheduleSave();
 });
 for(const name of ['select','keyup','click'])$('typing-input').addEventListener(name,event=>{if(!movingInput&&session){renderTarget();if(name==='keyup'&&/^(Arrow|Home|End)/.test(event.key))inlineTyping.schedule(true);}});
@@ -364,7 +382,7 @@ $('first-error').addEventListener('click',()=>{
   input.focus({preventScroll:true});input.setSelectionRange(offset,offset+length);renderTarget();inlineTyping.schedule(true);
 });
 $('typing-input').addEventListener('focus',()=>{if(!movingInput&&!explicitPause)session?.resume(now());});
-$('typing-input').addEventListener('blur',()=>{if(!movingInput){session?.pause(now());if(session?.hasStarted)scheduleSave();}});
+$('typing-input').addEventListener('blur',()=>{if(!movingInput&&!closing){session?.pause(now());if(session?.hasStarted)scheduleSave();}});
 window.addEventListener('blur',()=>{session?.pause(now());});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopContinuous();});
 $('pause').addEventListener('click',()=>{if(explicitPause){void startPractice();return;}stopContinuous();explicitPause=true;renderControls();renderMetrics();});
@@ -510,7 +528,13 @@ $('open-folder').addEventListener('click', async () => {
   try { await api.openDataFolder(); } catch (error) { notice(errorText(error), true); }
 });
 
+let closing=false;
+api?.onCloseCancelled?.(()=>{
+  closing=false;document.body.inert=false;renderControls();
+});
 api?.onBeforeClose?.(async () => {
+  closing=true;document.body.inert=true;
+  if(applying)await applying;
   stopContinuous();
   gamesUI?.pause();
   session?.pause(now());
@@ -578,16 +602,16 @@ async function changeAccount(action){
   if(busy)throw new Error('请等待当前操作完成。');
   if(activeView!=='reading'&&!(await switchView('reading')))throw new Error('请先暂停游戏。');
   stopContinuous();await flushSave();busy=true;renderControls();
-  try{normalizeState(await action());renderLibrary();renderPassage();}
+  try{normalizeState(await action());$('shelf-search').value='';alignmentEntries.clear();renderLibrary();renderPassage();}
   catch(error){normalizeState(await api.getState());renderLibrary();renderPassage();throw error;}
-  finally{busy=false;renderControls();}
+  finally{busy=false;renderLibrary();renderControls();$('continuity-toast').hidden=true;}
 }
-setupAccount({api,changeAccount,beforeOpen:pauseForDialog,settingsChanged:value=>{state.settings=value;renderLibrary();}});
+const accountUI=setupAccount({api,changeAccount,bookTitle:id=>state.books.find(book=>book.id===id)?.title,beforeOpen:pauseForDialog,settingsChanged:value=>{state.settings=value;renderLibrary();}});
 async function initialize() {
   try {
     if (!api) throw new Error('请通过 NovelType 桌面应用打开此页面。');
     normalizeState(await api.getState());
-    if(state.account?.connected){$('save-state').textContent='正在同步账号…';try{normalizeState(await api.syncAccount());}catch(error){notice('当前使用本机缓存：'+errorText(error),true);}}
+    accountUI.render(state.account);
     renderLibrary();
     renderPassage();
     if (session?.complete && currentBook().position < currentBook().segments.length - 1) advanceCompleted();
@@ -597,4 +621,160 @@ async function initialize() {
     notice(errorText(error), true);
   }
 }
-initialize();
+function filterShelf(){
+  const term=$('shelf-search').value.trim().toLocaleLowerCase();
+  let visible=0;
+  for(const item of $('book-list').children){
+    item.hidden=!item.title.toLocaleLowerCase().includes(term);
+    if(!item.hidden)visible++;
+  }
+  $('shelf-none').hidden=!term||!!visible;
+}
+$('shelf-search').addEventListener('input',filterShelf);
+$('shelf-search').addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  if(event.key==='Enter')$('book-list').querySelector('button:not([hidden])')?.click();
+  if(event.key==='Escape'&&!event.target.value)revealInput();
+});
+function openJump(){
+  const book=currentBook();
+  if(!book||busy||viewBusy||activeView!=='reading')return;
+  stopContinuous();renderControls();
+  $('jump-paragraph').max=String(book.segments.length);
+  $('jump-paragraph').value=String(book.position+1);
+  $('jump-book').textContent=book.title+' · 共 '+book.segments.length+' 段';
+  const {chapters,chapterAt}=chaptersFor(book),active=chapterAt(book.position);
+  const list=document.createDocumentFragment();
+  for(const chapter of chapters){
+    const item=document.createElement('button'),count=document.createElement('small');
+    item.type='button';item.className='jump-chapter';item.dataset.start=String(chapter.start);
+    if(chapter===active)item.setAttribute('aria-current','location');
+    item.textContent=chapter.label;count.textContent='第 '+(chapter.start+1)+' 段';
+    item.append(count);list.append(item);
+  }
+  $('chapter-list').replaceChildren(list);
+  $('jump-dialog').showModal();
+  $('chapter-list').querySelector('[aria-current]')?.scrollIntoView({block:'center'});
+  $('jump-paragraph').select();
+}
+function jumpTo(position){
+  $('jump-dialog').close();
+  if(position===currentBook()?.position){explicitPause=false;renderControls();}
+  void chooseParagraph(position);
+}
+$('open-jump').addEventListener('click',openJump);
+$('jump-form').addEventListener('submit',event=>{event.preventDefault();jumpTo($('jump-paragraph').valueAsNumber-1);});
+$('chapter-list').addEventListener('click',event=>{
+  const item=event.target.closest('.jump-chapter');if(item)jumpTo(Number(item.dataset.start));
+});
+const guardRepeat=$('guard-repeat');
+guardRepeat.checked=preference('preventRepeat','off')==='on';
+guardRepeat.addEventListener('change',()=>storePreference('preventRepeat',guardRepeat.checked?'on':'off'));
+document.addEventListener('keydown',event=>{
+  if(event.isComposing||event.altKey||event.metaKey||document.querySelector('dialog[open]'))return;
+  if(event.ctrlKey){
+    if(busy||viewBusy||activeView!=='reading'||event.shiftKey)return;
+    if(event.code==='KeyJ'){event.preventDefault();openJump();}
+    if(event.code==='KeyK'){
+      event.preventDefault();
+      if(document.body.classList.contains('focus-mode'))$('focus-toggle').click();
+      $('shelf-search').focus();$('shelf-search').select();
+    }
+  }else if(event.repeat&&guardRepeat.checked&&/^[a-z]$/i.test(event.key)&&['typing-input','game-input'].includes(event.target.id)){
+    event.preventDefault();
+  }
+},true);
+
+// Network traffic only stages revisions. The short local commit is the sole
+// point at which incoming state can replace a visible reading session.
+let polling=false,applying=null,lastInteraction=-Infinity,composing=false,toastTimer;
+$('typing-input').addEventListener('compositionstart',()=>{composing=true;});
+$('typing-input').addEventListener('compositionend',()=>{composing=false;lastInteraction=now();});
+window.addEventListener('wheel',()=>{lastInteraction=now();},{passive:true});
+function safeToFollow(){
+  return !closing&&activeView==='reading'&&!viewBusy&&!busy&&!settingsBusy&&!translationTask&&!continuousEnabled
+    &&!saveTimer&&!savePromise&&!savePending.length&&!saveFailure&&!composing
+    &&!document.querySelector('dialog[open]')&&document.activeElement!==$('shelf-search')
+    &&now()-lastInteraction>=4000;
+}
+function showContinuity(text){
+  const toast=$('continuity-toast');
+  clearTimeout(toastTimer);toast.textContent=text;toast.hidden=false;
+  toastTimer=setTimeout(()=>{toast.hidden=true;},3600);
+}
+function applyDelta(change){
+  const book=currentBook(),position=book.position,draft=book.draft,translation=currentSegment().translation;
+  const byId=new Map(state.books.map(b=>[b.id,b]));
+  for(const {bookId,index,translation} of change.translations)byId.get(bookId).segments[index].translation=translation;
+  for(const {bookId,index} of change.alignments)alignmentEntries.delete(bookId+':'+index);
+  for(const {bookId,position,draft,completed,stats} of change.progress)Object.assign(byId.get(bookId),{position,draft,completed,stats});
+  state.activeBookId=change.activeBookId;
+  const active=currentBook();
+  if(book!==active||position!==active.position||draft!==active.draft||translation!==currentSegment().translation){
+    const paused=explicitPause;
+    renderPassage();explicitPause=paused;
+    revealInput(false);
+    showContinuity('已接续 · 第 '+(active.position+1)+' 段 · 已输入 '+Array.from(active.draft||'').length+' 字符');
+  }else{
+    for(const item of change.translations)if(item.bookId===active.id)updateParagraph(item.index);
+    if(change.alignments.some(item=>item.bookId===active.id&&item.index===position)){
+      void readAlignmentWindow(active).then(()=>renderTarget()).catch(()=>notice('对照暂时无法读取，可以继续输入。',true));
+    }
+    renderOverview();
+    if(change.games.length)showContinuity('游戏进度已更新');
+  }
+}
+async function commitContinuity(token){
+  const input=$('typing-input'),hadFocus=document.activeElement===input;
+  busy=true;input.readOnly=true;
+  // Keep focus and suppress commands only during the guarded local IPC.
+  const block=event=>{event.preventDefault();event.stopImmediatePropagation();};
+  for(const type of ['click','keydown','pointerdown'])window.addEventListener(type,block,true);
+  try{
+    const delta=await api.applyContinuity({token,...progressSnapshot()});
+    if(delta.applied){
+      state.account=delta.account;state.settings=delta.settings;
+      applyDelta(delta);accountUI.render(delta.account,{needsRefresh:delta.needsRefresh,waiting:false});
+    }
+  }catch(error){
+    normalizeState(await api.getState());renderPassage();
+    notice('已重新读取本机进度。'+errorText(error),true);
+  }finally{
+    for(const type of ['click','keydown','pointerdown'])window.removeEventListener(type,block,true);
+    busy=false;renderLibrary();renderControls();
+    if(hadFocus&&!input.disabled)input.focus({preventScroll:true});
+  }
+}
+async function pollContinuity(){
+  if(!state.account?.connected||state.account.authRequired||closing||polling||busy||document.querySelector('#account-dialog[open]'))return;
+  const original=state;
+  polling=true;
+  try{
+    const result=await api.pollContinuity();
+    if(state!==original||busy||original.account.user.id!==result.account?.user?.id
+       ||original.account.serverUrl!==result.account.serverUrl||$('account-dialog').open)return;
+    state.account=result.account;
+    accountUI.render(result.account,{needsRefresh:result.needsRefresh,waiting:result.ready});
+    if(savePromise||savePending.length||saveTimer)accountUI.pending();
+    if(result.settings&&!settingsBusy&&!$('settings-dialog').open){
+      state.settings=result.settings;
+      setText($('provider-badge'),state.settings.hasKey?providerName():'未配置');
+    }
+    if(result.ready&&currentBook()&&safeToFollow()){
+      applying=commitContinuity(result.token);
+      await applying;
+    }
+  }catch(error){
+    if(state===original&&!busy&&!$('account-dialog').open)accountUI.render({...state.account,error:errorText(error)});
+  }finally{polling=false;applying=null;}
+}
+api?.onAccountStatus?.(status=>{
+  if(closing||busy||$('account-dialog').open||!state.account?.connected||
+     status?.user?.id!==state.account.user.id||status.serverUrl!==state.account.serverUrl)return;
+  state.account=status;accountUI.render(status);
+  if(savePromise||savePending.length||saveTimer)accountUI.pending();
+});
+window.addEventListener('focus',pollContinuity);
+window.addEventListener('online',pollContinuity);
+setInterval(pollContinuity,8000);
+initialize().then(()=>pollContinuity());

@@ -63,6 +63,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Packaged inline typing regression failed' }
           node test/centered-typing-smoke.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Packaged centered typing regression failed' }
+          node test/desk-controls-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged desk controls regression failed' }
+          node test/impact-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged feedback regression failed' }
+          node test/continuity-desktop-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged two-device continuity regression failed' }
       - name: Install and verify on the disposable Windows runner
         shell: pwsh
         run: |
